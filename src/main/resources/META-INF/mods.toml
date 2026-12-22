@@ -3,8 +3,9 @@ loaderVersion="[47,)"
 license="All rights reserved"
 [[mods]]
 modId="conditional_blades"
-version="1.0.0"
+version="1.1.0"
 displayName="Conditional Blades"
+logoFile="badge.png"
 authors="softlys"
 description="Four craftable swords respond to storms, moonlight, altitude and wounded enemies."
 [[dependencies.conditional_blades]]

@@ -1,0 +1,8 @@
+{
+  "signal": {
+    "subtitle": "subtitles.conditional_blades.signal",
+    "sounds": [
+      "conditional_blades:signal"
+    ]
+  }
+}

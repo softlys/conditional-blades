@@ -30,6 +30,17 @@ import net.minecraftforge.registries.*;
 @PrefixGameTestTemplate(false)
 public final class ConditionalBlades {
     public static final String ID = "conditional_blades";
+    private static final DeferredRegister<net.minecraft.sounds.SoundEvent> SOUNDS =
+        DeferredRegister.create(ForgeRegistries.SOUND_EVENTS, ID);
+    private static final RegistryObject<net.minecraft.sounds.SoundEvent> SIGNAL =
+        SOUNDS.register("signal", () -> net.minecraft.sounds.SoundEvent.createVariableRangeEvent(
+            net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(ID, "signal")));
+
+    private static void signal(Entity source) {
+        source.level().playSound(null, source.blockPosition(), SIGNAL.get(),
+            net.minecraft.sounds.SoundSource.PLAYERS, .65f, 1f);
+    }
+
     private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, ID);
     static final RegistryObject<Item> STORMBLADE = ITEMS.register("stormblade", () -> new SwordItem(Tiers.IRON, 3, -2.4f, new Item.Properties()));
     static final RegistryObject<Item> MOONFANG = ITEMS.register("moonfang", () -> new SwordItem(Tiers.IRON, 3, -2.4f, new Item.Properties()));
@@ -38,6 +49,7 @@ public final class ConditionalBlades {
 
     public ConditionalBlades(FMLJavaModLoadingContext context) {
         ITEMS.register(context.getModEventBus());
+        SOUNDS.register(context.getModEventBus());
         MinecraftForge.EVENT_BUS.register(this);
     }
 
@@ -48,10 +60,19 @@ public final class ConditionalBlades {
         if (!(victim.level() instanceof ServerLevel world)) return;
         ItemStack held = p.getMainHandItem();
         if (ITEMS.getEntries().stream().noneMatch(entry -> held.is(entry.get()))) return;
-        int hits = held.getOrCreateTag().getInt("Kinetic") + 1;
+        if (event.getAmount() <= 0 || p.isSpectator() || p.isAlliedTo(victim)) return;
+        int hits = Math.floorMod(held.getOrCreateTag().getInt("Kinetic"), 10) + 1;
+        if (hits == 9) p.displayClientMessage(Component.literal("Charged | Strike or crouch-hit to repel"), true);
         held.getOrCreateTag().putInt("Kinetic", hits % 10);
         if (hits == 10) {
-            event.setAmount(event.getAmount() * 2);
+            signal(p);
+            if (p.isShiftKeyDown()) {
+                for (Monster mob : world.getEntitiesOfClass(Monster.class, p.getBoundingBox().inflate(4))) {
+                    if (p.isAlliedTo(mob) || mob.distanceToSqr(p) > 16 || !p.hasLineOfSight(mob)) continue;
+                    mob.knockback(1.2, p.getX()-mob.getX(), p.getZ()-mob.getZ());
+                    mob.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40));
+                }
+            } else event.setAmount(event.getAmount() * 2);
             world.sendParticles(ParticleTypes.CRIT, victim.getX(), victim.getY()+1, victim.getZ(), 16, .4, .4, .4, .1);
         }
         if (held.is(BLOODTHORN.get()) && victim.getHealth() < victim.getMaxHealth() / 2)
@@ -65,7 +86,7 @@ public final class ConditionalBlades {
         if (held.is(STORMBLADE.get()) && world.isThundering()) {
             world.sendParticles(ParticleTypes.ELECTRIC_SPARK, victim.getX(), victim.getY()+1, victim.getZ(), 24, .6, .5, .6, .1);
             for (Monster mob : world.getEntitiesOfClass(Monster.class, victim.getBoundingBox().inflate(2)))
-                if (mob != victim) mob.hurt(world.damageSources().magic(), 2);
+                if (mob != victim && !p.isAlliedTo(mob) && victim.hasLineOfSight(mob)) mob.hurt(world.damageSources().magic(), 2);
             event.setAmount(event.getAmount()+2);
         }
     }
@@ -93,6 +114,20 @@ public final class ConditionalBlades {
             MinecraftForge.EVENT_BUS.post(e);
             test.assertTrue(e.getAmount() == (i==10 ? 8 : 4), "Unexpected charge at hit " + i);
         }
+        test.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void repelConsumesCharge(GameTestHelper test) {
+        Player p = test.makeMockPlayer();
+        p.setShiftKeyDown(true);
+        var sword = new ItemStack(BLOODTHORN.get());
+        sword.getOrCreateTag().putInt("Kinetic", 9);
+        p.setItemInHand(InteractionHand.MAIN_HAND, sword);
+        Zombie z = test.spawn(EntityType.ZOMBIE, 2,1,2);
+        var event = new LivingHurtEvent(z, p.damageSources().playerAttack(p), 4);
+        MinecraftForge.EVENT_BUS.post(event);
+        test.assertTrue(event.getAmount() == 4 && sword.getTag().getInt("Kinetic")==0, "Repel also doubled damage");
         test.succeed();
     }
 }

@@ -2,5 +2,6 @@
   "item.conditional_blades.stormblade": "Stormblade",
   "item.conditional_blades.moonfang": "Moonfang",
   "item.conditional_blades.bloodthorn": "Bloodthorn",
-  "item.conditional_blades.frostbrand": "Frostbrand"
+  "item.conditional_blades.frostbrand": "Frostbrand",
+  "subtitles.conditional_blades.signal": "Conditional Blades chimes"
 }
